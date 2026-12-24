@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleExecutable</key>
+	<string>CodexProxyMenu</string>
+	<key>CFBundleIconFile</key>
+	<string>Proxy.icns</string>
+	<key>CFBundleIdentifier</key>
+	<string>io.github.st-open.CodexProxyLauncher</string>
+	<key>CFBundleName</key>
+	<string>Codex 代理启动器</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>4.0</string>
+	<key>CFBundleVersion</key>
+	<string>4</string>
+</dict>
+</plist>
