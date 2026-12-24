@@ -1,6 +1,6 @@
 # Codex 代理启动器
 
-给 macOS 上的 ChatGPT 桌面应用指定本机代理，按会话查看 Codex 的 WebSocket 请求、握手失败和 HTTP 回退记录。
+在 macOS 上**给 Codex 指定代理**，按会话查看 WebSocket 请求、握手失败和 HTTP 回退记录。
 
 ## 为什么做这个启动器
 
@@ -10,7 +10,11 @@
 
 ### 我这边是怎么解决的
 
-我保留了 OpenVPN 的内网路由，关闭 FlClash 的 TUN，保留本机代理服务。然后完全退出 ChatGPT，从启动器指定 `127.0.0.1:7890` 重新启动。
+我的配置是让 OpenVPN 负责内网路由，FlClash 为 Codex 提供普通代理。
+
+1. **OpenVPN 走虚拟网卡。** 我保留了 VPN 下发的内网路由，SSH 访问内网服务器时，流量通过 OpenVPN 的虚拟网卡（`utun`）进入内网。
+2. **FlClash 开普通代理，关闭 TUN。** 我保持系统代理开启，使用 FlClash 的本机混合端口 `127.0.0.1:7890`，没有再让 FlClash 通过虚拟网卡接管流量。
+3. **给 Codex 指定代理。** 我完全退出 ChatGPT，在启动器里填入 FlClash 的混合端口，再点击「通过代理启动 Codex」。
 
 **调整后，OpenVPN 和 FlClash 可以同时开着了。** 我能照常用 SSH 访问内网，Codex 也能直接连上 WebSocket，之前频繁等满五次重试再回退到 HTTP 的问题，在我的日常使用中解决了。
 
