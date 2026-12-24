@@ -9,7 +9,33 @@
 
 这是独立的社区工具。它不提供代理节点，也不能保证 WebSocket 一定连通。
 
-## 快速开始
+## 下载与安装
+
+**[下载 v4.0 DMG · Apple Silicon](https://github.com/st-open/codex-proxy-launcher/releases/download/v4.0/Codex-Proxy-Launcher-4.0-arm64.dmg)**　·　[发行说明与 SHA-256 校验文件](https://github.com/st-open/codex-proxy-launcher/releases/tag/v4.0)
+
+适用于 Apple Silicon Mac，最低部署目标为 macOS 14，在 macOS 26 上验证。打开磁盘映像，将「Codex 代理启动器」拖入 Applications。依赖安装在 `/Applications/ChatGPT.app` 的客户端。
+
+此版本为本机临时签名，未经 Apple 公证。macOS 可能阻止首次打开。也可以按下方说明从源码构建。
+
+## 界面预览
+
+以下三张图由 SwiftUI 界面使用模拟数据生成，会话名、时间和协议事件均为示例。
+
+![会话概览，按对话显示最近协议事件与本机代理端口](docs/images/overview.png)
+
+### 排查一次 HTTP 回退
+
+点击会话标题查看详情。按时间从下往上读，可以看到两次 WS 连接失败、回退至 HTTP、收到 HTTP 响应的全过程。
+
+![模拟会话的 WebSocket 失败和 HTTP 回退时间线](docs/images/history.png)
+
+### 设置本机代理
+
+点击「修改端口」可测试端口、保存新值或恢复默认值。
+
+<img src="docs/images/settings.png" alt="代理端口和本地数据设置" width="470">
+
+## 从源码构建
 
 需要 macOS、Xcode Command Line Tools，以及安装在 `/Applications/ChatGPT.app` 的 ChatGPT 桌面应用。构建环境为 Apple Silicon、macOS 26、Swift 6.3，无第三方包依赖。
 
