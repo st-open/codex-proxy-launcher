@@ -12,6 +12,31 @@
 
 我的配置是让 OpenVPN 负责内网路由，FlClash 为 Codex 提供普通代理。
 
+#### 网络分流示意图
+
+```mermaid
+flowchart LR
+    SSH["终端 · SSH"] -->|内网路由| VPN["OpenVPN<br/>虚拟网卡 utun"]
+    VPN -->|VPN 隧道| LAN["内网服务器"]
+    CX["Codex"] -->|127.0.0.1:7890| FC["FlClash<br/>普通代理 · TUN 关闭"]
+    FC -->|按规则转发| API["OpenAI 服务"]
+    APP["Codex 代理启动器"] -.->|启动时传入代理变量| CX
+
+    classDef vpn fill:#E6F7F2,stroke:#09816B,color:#074F43,stroke-width:2px
+    classDef proxy fill:#EAF2FF,stroke:#3474CF,color:#133E79,stroke-width:2px
+    classDef launcher fill:#F3EEFF,stroke:#8964CD,color:#4C308C
+    class SSH,VPN,LAN vpn
+    class CX,FC,API proxy
+    class APP launcher
+    linkStyle 0,1 stroke:#09816B,stroke-width:2px
+    linkStyle 2,3 stroke:#3474CF,stroke-width:2px
+    linkStyle 4 stroke:#8964CD,stroke-width:2px
+```
+
+实线表示这套配置下的预期流量路径。虚线表示启动器在启动时传入代理设置，启动器本身不转发网络流量。
+
+#### 具体设置
+
 1. **OpenVPN 走虚拟网卡。** 我保留了 VPN 下发的内网路由，SSH 访问内网服务器时，流量通过 OpenVPN 的虚拟网卡（`utun`）进入内网。
 2. **FlClash 开普通代理，关闭 TUN。** 我保持系统代理开启，使用 FlClash 的本机混合端口 `127.0.0.1:7890`，没有再让 FlClash 通过虚拟网卡接管流量。
 3. **给 Codex 指定代理。** 我完全退出 ChatGPT，在启动器里填入 FlClash 的混合端口，再点击「通过代理启动 Codex」。
@@ -102,6 +127,11 @@ open "build/Codex 代理启动器.app"
 ```sh
 "build/Codex 代理启动器.app/Contents/MacOS/CodexProxyMenu" --check
 ```
+
+## 项目贡献
+
+- [st-open](https://github.com/st-open) 提出使用场景，参与功能设计和实际网络环境测试，负责项目维护。
+- [OpenAI Codex](https://openai.com/codex/) 作为 AI 编程助手，参与 SwiftUI 界面开发、代理启动与日志解析、测试、文档编写和发布打包。
 
 ## 许可证
 
