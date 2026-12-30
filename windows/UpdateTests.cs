@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Threading;
+using System.Diagnostics;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -9,12 +11,35 @@ namespace CodexProxyLauncher;
 static class UpdateTests
 {
     static void Assert(bool ok){if(!ok)throw new InvalidDataException("Updater self-test failed");}
+    static async Task LiveReplacement(string root)
+    {
+        var path=Path.Combine(root,"launcher.exe");
+        File.Copy(Environment.ProcessPath!,path);
+        File.Copy(path,path+".new");
+        string token=Guid.NewGuid().ToString("N");
+        using var ready=new EventWaitHandle(false,EventResetMode.ManualReset,@"Local\CXTest-"+token);
+        using var done=new EventWaitHandle(false,EventResetMode.ManualReset,@"Local\CXDone-"+token);
+        using var old=Process.Start(new ProcessStartInfo(path){UseShellExecute=false,Arguments="--hold-update-test "+token})!;
+        try {
+            Assert(ready.WaitOne(20000));
+            await Updater.Swap(path,path+".new",async ()=>{
+                string output=Path.Combine(root,"restart-test.txt");
+                var start=new Settings(8210).StartInfo(path);
+                start.ArgumentList.Add("--probe-child");
+                start.ArgumentList.Add(output);
+                using var child=Process.Start(start)!;
+                await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20));
+                Assert(child.ExitCode==0 && File.ReadAllText(output)=="http://127.0.0.1:8210");
+            });
+        }finally{done.Set();await old.WaitForExitAsync();}
+    }
     internal static async Task Run(string root)
     {
         using(var publicKey = new StreamReader(typeof(Updater).Assembly.GetManifestResourceStream("CodexProxyLauncher.update-public.pem")!))
         using(var checkKey=ECDsa.Create())checkKey.ImportFromPem(publicKey.ReadToEnd());
         if(Environment.GetEnvironmentVariable("TEST_EDITION") is string edition)Assert(edition==Updater.Edition);
         if(Environment.GetEnvironmentVariable("TEST_FIXTURE") is not string dir)return;
+        await LiveReplacement(root);
         byte[] Load(string file)=>File.ReadAllBytes(Path.Combine(dir,file));
         byte[] old=Load("input"),next=Load("output"),delta=Load("diff");
         Package P(string n,byte[] b)=>new(n,b.Length,Updater.Digest(b));

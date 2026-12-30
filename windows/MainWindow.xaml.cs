@@ -45,6 +45,12 @@ public partial class MainWindow : Window
                 return current.SequenceEqual(output)?0:1;
             }catch{return 1;}
         }
+        if(args.Length==2 && args[0]=="--hold-update-test" && Guid.TryParseExact(args[1],"N",out _)){
+            using var ready=System.Threading.EventWaitHandle.OpenExisting(@"Local\CXTest-"+args[1]);
+            using var done=System.Threading.EventWaitHandle.OpenExisting(@"Local\CXDone-"+args[1]);
+            ready.Set();
+            return done.WaitOne(30000)?0:1;
+        }
         var app=new Application();
         if(args.Contains("--self-test")){
             try{Tests.Run();return 0;}
