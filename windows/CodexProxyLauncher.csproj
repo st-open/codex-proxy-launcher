@@ -6,15 +6,17 @@
     <UseWindowsForms>true</UseWindowsForms>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <Nullable>enable</Nullable>
-    <Version>4.1.2</Version>
+    <Version>4.2.0</Version>
     <ApplicationIcon>Proxy.ico</ApplicationIcon>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
+    <DefineConstants Condition="'$(SelfContained)' == 'true'">$(DefineConstants);LAUNCHER_FULL</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.10"/>
     <PackageReference Include="SQLitePCLRaw.provider.winsqlite3" Version="2.1.11"/>
     <EmbeddedResource Include="events.sql"/>
+    <EmbeddedResource Include="../Resources/update-public.pem" LogicalName="CodexProxyLauncher.update-public.pem"/>
     <Resource Include="Proxy.ico"/>
   </ItemGroup>
 </Project>

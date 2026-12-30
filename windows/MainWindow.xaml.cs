@@ -38,26 +38,44 @@ public partial class MainWindow : Window
         if(args.Length==2 && args[0]=="--probe-child"){
             File.WriteAllText(args[1],Environment.GetEnvironmentVariable("HTTPS_PROXY")??"");return 0;
         }
+        if(args.Length==3 && args[0]=="--verify-delta"){
+            try{
+                var current=File.ReadAllBytes(Environment.ProcessPath!);
+                var output=Updater.Apply(File.ReadAllBytes(args[1]),File.ReadAllBytes(args[2]),current.Length);
+                return current.SequenceEqual(output)?0:1;
+            }catch{return 1;}
+        }
         var app=new Application();
         if(args.Contains("--self-test")){
             try{Tests.Run();return 0;}
             catch(Exception err){File.WriteAllText("self-test-error.txt",err.ToString());return 1;}
         }
         using var mutex=new System.Threading.Mutex(true,@"Local\CodexProxyLauncher41",out var first);
-        if(!first){MessageBox.Show("启动器已运行，请从系统托盘打开连接面板。");return 0;}
-        return app.Run(new MainWindow());
+        using var signal=StartupSignal(args);
+        if(!first&&signal==null){MessageBox.Show("启动器已运行，请从系统托盘打开连接面板。");return 0;}
+        var w=new MainWindow();
+        w.ContentRendered+=async (_,_)=>{
+            signal?.Set();
+            if(signal==null && !File.Exists(Disabled) && !w.checkedAtStart){
+                w.checkedAtStart=true;
+                await w.CheckUpdate(false);
+            }
+        };
+        return app.Run(w);
     }
     public MainWindow(bool testing=false)
     {
         InitializeComponent();
         Range.SelectedIndex=Array.IndexOf(hours,settings.Hours);
+        AutoCheck.IsChecked=!File.Exists(Disabled);
+        AppVersion.Text=$"v{Updater.Current} · {Updater.Edition}";
         initializing=false;
         if(testing)return;
         tray.Icon=System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
         tray.Text="Codex 连接面板";tray.Visible=true;
         var menu=new Forms.ContextMenuStrip();
         menu.Items.Add("显示连接面板",null,(_,_)=>Restore());
-        menu.Items.Add("退出监控",null,(_,_)=>{quit=true;Close();});
+        menu.Items.Add("退出监控",null,(_,_)=>{if(Panel.IsEnabled){quit=true;Close();}});
         tray.ContextMenuStrip=menu;tray.MouseClick+=(_,e)=>{if(e.Button==Forms.MouseButtons.Left)Restore();};
         Closing+=(_,e)=>{if(!quit){e.Cancel=true;Hide();}};
         Closed+=(_,_)=>{timer.Stop();tray.Dispose();menu.Dispose();};
@@ -210,7 +228,7 @@ public partial class MainWindow : Window
         if(MessageBox.Show(text+"\n\n将持久修改 "+Config+"，影响桌面端与 CLI。请先结束相关任务。继续吗？","模型传输",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
         try{Transport.Apply(Config,!current.Value);await Refresh();}catch(Exception err){MessageBox.Show(err.Message);}
     }
-    bool starting;
+    bool starting,checkedAtStart;
     async void LaunchClick(object s,RoutedEventArgs e)
     {
         if(starting)return;

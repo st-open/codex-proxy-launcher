@@ -7,6 +7,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+env:
+  VERSION: '4.2'
+  BASE_VERSION: '4.1.2'
 jobs:
   windows:
     strategy:
@@ -20,7 +23,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Prepare official Codex CLI for isolated loopback test
+      - name: Prepare official Codex CLI and isolated updater fixtures
         shell: pwsh
         run: |
           $tools = Join-Path $env:RUNNER_TEMP "codex-test"
@@ -29,22 +32,40 @@ jobs:
           $cli = Get-ChildItem $tools -Recurse -File -Filter codex.exe | Select-Object -First 1
           if (!$cli) { throw "Missing Codex CLI" }
           "CODEX_TEST_CLI=$($cli.FullName)" >> $env:GITHUB_ENV
+          python tools/release.py fixture fixture
+          if ($LASTEXITCODE -ne 0) { throw "Patch fixture failed" }
+          "TEST_FIXTURE=$pwd\fixture" >> $env:GITHUB_ENV
       - name: Build and test packaged ${{ matrix.edition }} EXE
         shell: pwsh
         run: ./windows/publish.ps1 -Edition ${{ matrix.edition }} -Test
+      - name: Generate and reconstruct an actual Full update
+        if: matrix.edition == 'Full'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $base = "Codex-Proxy-Launcher-$env:BASE_VERSION-win-x64-Full.exe"
+          $prefix = "build/windows/Full/Codex-Proxy-Launcher-$env:VERSION-win-x64-Full"
+          gh release download "v$env:BASE_VERSION" -p $base
+          if ($LASTEXITCODE -ne 0) { throw "Previous release unavailable" }
+          python tools/release.py delta $base "$prefix.exe" "$prefix.delta.gz"
+          if ($LASTEXITCODE -ne 0) { throw "Delta generation failed" }
+          $test = Start-Process "$prefix.exe" -ArgumentList "--verify-delta",$base,"$prefix.delta.gz" -Wait -PassThru
+          if ($test.ExitCode -ne 0) { throw "Full EXE byte comparison failed" }
       - uses: actions/upload-artifact@v4
         with:
           name: windows-x64-${{ matrix.edition }}
-          path: build/windows/${{ matrix.edition }}/*.exe
+          path: |
+            build/windows/${{ matrix.edition }}/*.exe
+            build/windows/${{ matrix.edition }}/*.delta.gz
           if-no-files-found: error
           compression-level: 0
   macos:
-    if: github.ref != 'refs/tags/v4.1.2'
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
-      - name: Build, test and verify Apple Silicon DMG
+      - name: Build, test and verify Apple Silicon DMG and full update ZIP
         run: |
           set -euo pipefail
           ./build.sh
@@ -52,10 +73,16 @@ jobs:
           mkdir stage
           mv "build/$app" stage/
           "stage/$app/Contents/MacOS/CodexProxyMenu" --test-transport
+          "stage/$app/Contents/MacOS/CodexProxyMenu" --test-update
+          zip="Codex-Proxy-Launcher-$VERSION-arm64.zip"
+          ditto -c -k --keepParent "stage/$app" "$zip"
+          ditto -x -k "$zip" verify
+          codesign --verify --deep --strict "verify/$app"
+          "verify/$app/Contents/MacOS/CodexProxyMenu" --test-update
           ln -s /Applications stage/Applications
           cp LICENSE stage/LICENSE.txt
-          dmg=Codex-Proxy-Launcher-4.1-arm64.dmg
-          hdiutil create -fs HFS+ -format UDZO -volname 'Codex Proxy Launcher 4.1' -srcfolder stage "$dmg"
+          dmg="Codex-Proxy-Launcher-$VERSION-arm64.dmg"
+          hdiutil create -fs HFS+ -format UDZO -volname "Codex Proxy Launcher $VERSION" -srcfolder stage "$dmg"
           hdiutil verify "$dmg"
           hdiutil attach -readonly -nobrowse -mountpoint "$RUNNER_TEMP/launcher" "$dmg"
           trap 'hdiutil detach "$RUNNER_TEMP/launcher"' EXIT
@@ -64,35 +91,42 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: macos-arm64
-          path: Codex-Proxy-Launcher-4.1-arm64.dmg
+          path: |
+            Codex-Proxy-Launcher-*-arm64.dmg
+            Codex-Proxy-Launcher-*-arm64.zip
           if-no-files-found: error
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/tags/v4.1.2'
-    needs: windows
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
-          pattern: windows-x64-*
           path: packages
           merge-multiple: true
-      - name: Verify unchanged Mac build and publish both Windows editions
+      - name: Assemble release manifest
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          git diff --exit-code v4.1 HEAD -- Sources Resources build.sh
+          set -eu
+          test "$GITHUB_REF_NAME" = "v$VERSION"
+          base="Codex-Proxy-Launcher-$BASE_VERSION-win-x64-Full.exe"
+          gh release download "v$BASE_VERSION" -p "$base"
+          python3 tools/release.py packages "$VERSION" "$base"
+      - name: Sign and verify update manifest
+        env:
+          UPDATE_KEY: ${{ secrets.LAUNCHER_UPDATE_SIGNING_KEY }}
+        run: |
+          set -eu
+          openssl dgst -sha256 -sign <(printf '%s\n' "$UPDATE_KEY") -out packages/update.sig packages/update.json
+          openssl dgst -sha256 -verify Resources/update-public.pem -signature packages/update.sig packages/update.json
+      - name: Publish verified assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
           cd packages
-          for edition in Full Lite; do
-            test -s "Codex-Proxy-Launcher-4.1.2-win-x64-$edition.exe"
-          done
-          dmg=Codex-Proxy-Launcher-4.1-arm64.dmg
-          gh release download v4.1 --pattern "$dmg"
-          echo "33c5309a16a8ceb213c211f0be9d759c720ed904a3537d6de533b6bbc758f025  $dmg" | sha256sum -c -
-          sha256sum *.exe *.dmg > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Codex 代理启动器 4.1.2 · Windows Full / Lite + macOS 4.1" --notes-file ../docs/release-4.1.2.md --latest *.exe *.dmg SHA256SUMS.txt
+          sha256sum *.exe *.dmg *.zip *.delta.gz update.json update.sig > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Codex 代理启动器 $VERSION · macOS + Windows Full / Lite" --notes-file "../docs/release-$VERSION.md" --latest *.exe *.dmg *.zip *.delta.gz update.json update.sig SHA256SUMS.txt

@@ -69,10 +69,15 @@ static class Tests
         }
     }
 
+    static void TaskRunUpdates(string root)
+    {
+        System.Threading.Tasks.Task.Run(()=>UpdateTests.Run(root)).GetAwaiter().GetResult();
+    }
     public static void Run()
     {
         var root=Directory.CreateTempSubdirectory("launcher-test-").FullName;
         try{
+            TaskRunUpdates(root);
             TestStore(Directory.CreateDirectory(Path.Combine(root,"store-probe")).FullName);
             Check(StoreLaunch.IsPackagePath(@"C:\Program Files\WindowsApps\OpenAI.Codex_26.1218.14179.0_x64__2p2nqsd0c76g0\app\Codex.exe"),"Store path");
             Check(!StoreLaunch.IsPackagePath(@"C:\Programs\Codex\Codex.exe"),"Unpackaged desktop path");

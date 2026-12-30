@@ -296,9 +296,11 @@ struct SettingsPanel: View {
   @Environment(\.dismiss) var dismiss
   @State var text: String
   @State var result = ""
+  @AppStorage("autoUpdateCheck") var autoCheck=true
   var body: some View {
     VStack(alignment: .leading, spacing: 17) {
-      Text("代理与数据").font(.title2.bold())
+      HStack{Text("代理与数据").font(.title2.bold());Spacer();Text("v"+Updates.version)}
+      Toggle("启动时检查更新（立即生效）",isOn:$autoCheck)
       Text("本机 HTTP / 混合代理").font(.headline)
       HStack {
         Text("127.0.0.1 :").monospaced()
@@ -320,7 +322,7 @@ struct SettingsPanel: View {
       Text(
         "只读本机 Codex 日志和会话标题索引。内存中最多保留近 72 小时的 12,000 条协议事件，退出即释放。重开后从现有日志重新读取。原始日志的清理由 Codex 管理。"
       ).fixedSize(horizontal: false, vertical: true)
-      Text("仅端口和查看时段存入本机偏好设置。启动器不另存聊天内容，也不上传记录。").foregroundStyle(.secondary).fixedSize(
+      Text("端口、更新偏好和查看时段存入本机偏好设置。启动器不另存聊天内容，也不上传记录。").foregroundStyle(.secondary).fixedSize(
         horizontal: false, vertical: true)
       HStack {
         Spacer()
@@ -340,6 +342,7 @@ struct SettingsPanel: View {
   }
 }
 struct Dashboard: View {
+  @ObservedObject var updates:Updates
   @ObservedObject var m: Model
   @State var settings = false
   @State var history = false
@@ -372,6 +375,7 @@ struct Dashboard: View {
         } label: {
           Image(systemName: "arrow.clockwise")
         }.help("立即刷新")
+        Button(updates.label){updates.check(m.port,manual:true)}.disabled(updates.busy)
         Button {
           settings = true
         } label: {
@@ -534,6 +538,7 @@ struct Dashboard: View {
 }
 class App: NSObject, NSApplicationDelegate {
   let model = Model()
+  let updates=Updates()
   var window: NSWindow!, item: NSStatusItem!
   @objc func show() {
     window.makeKeyAndOrderFront(nil)
@@ -567,7 +572,7 @@ class App: NSObject, NSApplicationDelegate {
     )
     window.title = "Codex 代理启动器"
     window.isReleasedWhenClosed = false
-    window.contentView = NSHostingView(rootView: Dashboard(m: model))
+    window.contentView = NSHostingView(rootView: Dashboard(updates:updates,m: model))
     window.setContentSize(NSSize(width: 860, height: 690))
     window.center()
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -575,6 +580,8 @@ class App: NSObject, NSApplicationDelegate {
     item.button?.action = #selector(show)
     item.button?.toolTip = "最近会话事件 · 点击显示连接面板"
     show()
+    UpdateFiles.acknowledge()
+    if !CommandLine.arguments.contains("--updated") && UserDefaults.standard.object(forKey:"autoUpdateCheck") as? Bool != false {updates.check(model.port,manual:false)}
     model.refresh()
     tick()
     Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [self] _ in tick() }
@@ -616,6 +623,15 @@ if CommandLine.arguments.contains("--test-transport") {
   precondition(restored == sample && HTTPMode.state("model_provider = 'other'") == nil)
   print("HTTP switch and restore OK")
   exit(0)
+}
+if CommandLine.arguments.contains("--test-update"){
+  Task {do{try await UpdateFiles.test();exit(0)}catch{print(error);exit(1)}}
+  dispatchMain()
+}
+if let legacy = UserDefaults.standard.persistentDomain(forName: "local.south.CodexProxyMenu") {
+  for k in ["proxyPort","hours"] where UserDefaults.standard.object(forKey:k)==nil {
+    if let n=legacy[k] as? Int {UserDefaults.standard.set(n,forKey:k)}
+  }
 }
 let app = NSApplication.shared
 let delegate = App()

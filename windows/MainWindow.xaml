@@ -23,6 +23,7 @@
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
   <DockPanel Margin="0,0,0,16">
    <Button DockPanel.Dock="Right" Content="设置" Click="OpenSettings"/>
+   <Button x:Name="UpdateButton" DockPanel.Dock="Right" Content="检查更新" Click="CheckClick"/>
    <Button DockPanel.Dock="Right" Content="刷新" Click="RefreshClick"/>
    <TextBlock x:Name="Clock" DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="#64758B" Margin="0,0,12,0"/>
    <StackPanel Orientation="Horizontal"><Image Source="Proxy.ico" Width="36" Height="36"/><TextBlock Text="Codex 连接面板" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center" Margin="9,0"/></StackPanel>
@@ -89,6 +90,8 @@
  <Grid x:Name="Overlay" Visibility="Collapsed" Background="#68081732">
   <Border Background="White" CornerRadius="18" Padding="25" Width="560" VerticalAlignment="Center">
    <StackPanel>
+    <DockPanel Margin="0,0,0,14"><TextBlock x:Name="AppVersion" DockPanel.Dock="Right" FontWeight="SemiBold"/>
+    <CheckBox x:Name="AutoCheck" Click="AutoClick" Content="启动时检查更新（立即生效）"/></DockPanel>
     <TextBlock Text="代理与数据" FontSize="21" FontWeight="Bold"/>
     <TextBlock Text="本机 HTTP / 混合代理" Margin="0,16,0,8" FontWeight="SemiBold"/>
     <StackPanel Orientation="Horizontal"><TextBlock Text="127.0.0.1 : " FontFamily="Consolas" VerticalAlignment="Center"/><TextBox x:Name="Port" Width="84" MaxLength="5" TextChanged="PortChanged"/><Button Content="测试端口" Click="TestPort" Background="#EDF3FE"/><Button Content="恢复默认" Click="ResetPort" Background="#EDF3FE"/></StackPanel>
