@@ -34,7 +34,7 @@ jobs:
           path: Codex-Proxy-Launcher-4.1-win-x64.exe
           if-no-files-found: error
   macos:
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4

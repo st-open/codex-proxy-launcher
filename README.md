@@ -1,6 +1,6 @@
 # Codex 代理启动器
 
-在 macOS 上**给 Codex 指定代理**，按会话查看 WebSocket 请求、握手失败和 HTTP 回退记录。
+在 macOS 和 Windows 上**给 Codex 指定代理**，按会话查看 WebSocket 请求、握手失败和 HTTP 回退记录。
 
 ## 为什么做这个启动器
 
@@ -47,13 +47,23 @@ flowchart LR
 
 ## 下载与安装
 
-当前源码为 **4.1**，新增可选的「强制 HTTP」模式。下方 **4.0** 安装包不含此功能。需要体验 4.1 时，请按下方步骤从源码构建。
+| 平台 | 4.1 下载 | 使用方法 |
+| --- | --- | --- |
+| Windows x64 | [单文件 EXE](https://github.com/st-open/codex-proxy-launcher/releases/download/v4.1/Codex-Proxy-Launcher-4.1-win-x64.exe) | 保存到固定目录，直接运行。已包含 .NET 运行时。 |
+| macOS 14+ · Apple Silicon | [DMG](https://github.com/st-open/codex-proxy-launcher/releases/download/v4.1/Codex-Proxy-Launcher-4.1-arm64.dmg) | 打开磁盘映像，将应用拖入 Applications。需要 `/Applications/ChatGPT.app`。 |
 
-**[下载 v4.0 DMG · Apple Silicon](https://github.com/st-open/codex-proxy-launcher/releases/download/v4.0/Codex-Proxy-Launcher-4.0-arm64.dmg)**　·　[发行说明与 SHA-256 校验文件](https://github.com/st-open/codex-proxy-launcher/releases/tag/v4.0)
+[发行说明与 SHA-256 校验文件](https://github.com/st-open/codex-proxy-launcher/releases/tag/v4.1) · [自动构建与测试](https://github.com/st-open/codex-proxy-launcher/actions/workflows/desktop.yml)
 
-适用于 Apple Silicon Mac，最低部署目标为 macOS 14，在 macOS 26 上验证。打开磁盘映像，将「Codex 代理启动器」拖入 Applications。依赖安装在 `/Applications/ChatGPT.app` 的客户端。
+Windows 程序未使用 Authenticode 签名，macOS 程序使用临时签名且未经公证。系统可能提示无法验证开发者。可核对校验文件或从源码自行构建。
 
-此版本为本机临时签名，未经 Apple 公证。macOS 可能阻止首次打开。也可以按下方说明从源码构建。
+### Windows 首次使用
+
+1. 先运行一次 Codex 桌面版并登录，产生本机日志。启动器不附带 Codex 客户端或代理服务。
+2. 启动面板，打开「设置」测试本机代理端口。程序会查找常见安装目录和 `OpenAI.Codex` 商店包，也可以指定可信的桌面版 EXE。请勿选择同名命令行工具。
+3. 要注入代理，请先完全退出桌面端，包括托盘里的后台实例，再从面板启动。部分商店版限制直接启动或会复用现有进程，此时可手动打开桌面端并仅使用监控。端口可连接不代表代理已生效。
+4. 关闭窗口后可从系统托盘恢复，右键托盘图标可退出。悬停查看最近协议状态。
+
+Windows 默认读取 `%USERPROFILE%\.codex`，也支持 `CODEX_HOME`。WSL 内独立安装的 Codex 不会自动与 Windows 配置同步。
 
 ## 界面预览
 
@@ -75,6 +85,20 @@ flowchart LR
 
 ## 从源码构建
 
+### Windows · .NET 10 / WPF
+
+安装 .NET 10 SDK，在仓库根目录执行。可在 Mac 上交叉编译，运行及界面测试需要 Windows。
+
+```powershell
+dotnet publish windows -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -o dist
+$test = Start-Process .\dist\CodexProxyLauncher.exe -ArgumentList "--self-test" -Wait -PassThru
+$test.ExitCode
+```
+
+退出码 0 表示自检通过。测试使用临时数据库与配置，检查代理环境继承、端口、会话标题、事件顺序、配置切换及窗口控件加载。真实登录、商店版启动和 VPN 网络仍需在目标机器上验证。
+
+### macOS · SwiftUI
+
 需要 macOS、Xcode Command Line Tools，以及安装在 `/Applications/ChatGPT.app` 的 ChatGPT 桌面应用。构建环境为 Apple Silicon、macOS 26、Swift 6.3，无第三方包依赖。
 
 ```sh
@@ -86,9 +110,11 @@ open "build/Codex 代理启动器.app"
 
 构建脚本会在本机编译并临时签名。打开后先显示面板，不会自动切换到 ChatGPT。如果想长期使用，可以把生成的应用移入「应用程序」。
 
+## 使用指南
+
 ### 只想看连接记录？
 
-保持 ChatGPT 运行，在「会话概览」中点击会话标题。可以搜索标题或 ID，查看最近 1、6、24 或 72 小时的事件。没有会话 ID 的握手记录会出现在「全部事件」里。关闭窗口后，点击菜单栏的 **CX** 可重新打开。
+保持 ChatGPT 运行，在「会话概览」中点击会话标题。可以搜索标题或 ID，查看最近 1、6、24 或 72 小时的事件。没有会话 ID 的握手记录会出现在「全部事件」里。关闭窗口后，在 Mac 点击菜单栏的 **CX**，在 Windows 点击托盘图标即可重新打开。
 
 菜单栏显示最近 60 秒内具名会话的最新协议事件。看到 `CX ·` 表示这段时间内没有匹配的事件，不能据此判断连接已断开。看到 `CX ?` 表示日志读取失败。
 
@@ -96,7 +122,7 @@ open "build/Codex 代理启动器.app"
 
 1. 启动 FlClash 或其他支持 HTTP 的本机代理。
 2. 点击「修改端口」，填写 HTTP 或混合端口，默认是 `7890`。点击「测试端口」并保存。仅支持 SOCKS 的端口不适用。
-3. 等当前任务结束，在 ChatGPT 中按 **⌘Q** 完全退出。只关闭窗口可能仍会看到「切换到 Codex」。
+3. 等任务结束后完全退出桌面端。Mac 使用 **⌘Q**，Windows 请检查系统托盘。只关闭窗口可能仍会看到「切换到 Codex」。
 4. 在面板点击「通过代理启动 Codex」，发送一条消息，再查看该会话的新事件。
 
 启动器将 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY` 设为 `http://127.0.0.1:<端口>`，并用 `NO_PROXY` 跳过本机回环地址。同时传入小写形式。设置作用于新启动的 ChatGPT 进程及继承这些变量的子进程，可能影响 ChatGPT 的其他功能。各组件是否采用这些变量取决于客户端实现。
@@ -107,7 +133,7 @@ open "build/Codex 代理启动器.app"
 
 4.1 默认保留 Codex 的自动选择。若经常等到第五次重试才回退，可以试用「强制 HTTP」。它让模型请求直接使用 HTTPS 流式传输，仍然可以逐步看到回复。多轮请求可能变慢，切换服务配置也可能影响历史会话的显示。它无法消除网络本身的超时。
 
-1. 结束当前任务并完全退出 ChatGPT。建议同时结束使用同一配置的 CLI 任务。
+1. 结束当前任务并完全退出桌面端。建议同时结束使用同一配置的 CLI 任务。
 2. 在「模型传输」旁点击「强制 HTTP」，阅读提示并确认。重新启动后新建会话，检查实际协议事件。
 3. 若要撤销，请再次退出 ChatGPT，点击「恢复自动」，然后重新启动。
 
@@ -142,6 +168,7 @@ open "build/Codex 代理启动器.app"
 | `~/.codex/session_index.jsonl` | 将会话 ID 映射为标题 |
 | `~/.codex/config.toml` | 读取传输模式，仅在确认切换时写入 |
 | macOS 用户偏好设置 | 保存端口及查看时段 |
+| Windows `%LOCALAPPDATA%\CodexProxyLauncher\settings.json` | 保存端口、查看时段和自选桌面程序路径 |
 
 面板每 3 秒刷新，内存中最多保留近 72 小时的 12,000 条协议事件。退出后缓存释放，下次启动从仍存在的日志重建。原始日志由 Codex 管理，实际可查时长可能更短。启动器不上传日志，不另存聊天内容。分享截图前请遮挡私人会话标题和 ID。
 
