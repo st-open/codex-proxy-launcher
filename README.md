@@ -47,6 +47,8 @@ flowchart LR
 
 ## 下载与安装
 
+当前源码为 **4.1**，新增可选的「强制 HTTP」模式。下方 **4.0** 安装包不含此功能。需要体验 4.1 时，请按下方步骤从源码构建。
+
 **[下载 v4.0 DMG · Apple Silicon](https://github.com/st-open/codex-proxy-launcher/releases/download/v4.0/Codex-Proxy-Launcher-4.0-arm64.dmg)**　·　[发行说明与 SHA-256 校验文件](https://github.com/st-open/codex-proxy-launcher/releases/tag/v4.0)
 
 适用于 Apple Silicon Mac，最低部署目标为 macOS 14，在 macOS 26 上验证。打开磁盘映像，将「Codex 代理启动器」拖入 Applications。依赖安装在 `/Applications/ChatGPT.app` 的客户端。
@@ -101,6 +103,24 @@ open "build/Codex 代理启动器.app"
 
 修改端口后，下次从面板启动时生效。要恢复普通启动，完全退出 ChatGPT，再从原来的应用图标打开即可。
 
+### WebSocket 经常重连，能直接使用 HTTP 吗？
+
+4.1 默认保留 Codex 的自动选择。若经常等到第五次重试才回退，可以试用「强制 HTTP」。它让模型请求直接使用 HTTPS 流式传输，仍然可以逐步看到回复。多轮请求可能变慢，切换服务配置也可能影响历史会话的显示。它无法消除网络本身的超时。
+
+1. 结束当前任务并完全退出 ChatGPT。建议同时结束使用同一配置的 CLI 任务。
+2. 在「模型传输」旁点击「强制 HTTP」，阅读提示并确认。重新启动后新建会话，检查实际协议事件。
+3. 若要撤销，请再次退出 ChatGPT，点击「恢复自动」，然后重新启动。
+
+**此开关会持久修改配置。** 启动器会在 `~/.codex/config.toml` 中选择 `launcher_http`，沿用 OpenAI 登录并设置 `supports_websockets = false`。它影响共用该文件的桌面端与 CLI，即使直接从原图标启动也会生效。普通代理端口设置仍只在启动时传入。
+
+首次启用时，启动器会在同目录保留 `config.toml.before-launcher-http`。请像保护原配置一样保护这份备份。恢复自动时只移除启动器写入的配置，不会用旧备份覆盖后续编辑。若已有自定义服务选择或未能识别配置，请先检查文件，避免覆盖个人设置。
+
+已在 CLI 上验证 HTTP 请求，桌面端实际效果需以本机日志为准。下方测试使用临时文件验证切换和恢复，不修改你的 Codex 配置。
+
+```sh
+"build/Codex 代理启动器.app/Contents/MacOS/CodexProxyMenu" --test-transport
+```
+
 ## 怎样读懂面板
 
 | 看到的状态 | 可以确认什么 |
@@ -120,6 +140,7 @@ open "build/Codex 代理启动器.app"
 | --- | --- |
 | `~/.codex/logs_2.sqlite` | 只读查询协议事件、时间和会话 ID |
 | `~/.codex/session_index.jsonl` | 将会话 ID 映射为标题 |
+| `~/.codex/config.toml` | 读取传输模式，仅在确认切换时写入 |
 | macOS 用户偏好设置 | 保存端口及查看时段 |
 
 面板每 3 秒刷新，内存中最多保留近 72 小时的 12,000 条协议事件。退出后缓存释放，下次启动从仍存在的日志重建。原始日志由 Codex 管理，实际可查时长可能更短。启动器不上传日志，不另存聊天内容。分享截图前请遮挡私人会话标题和 ID。

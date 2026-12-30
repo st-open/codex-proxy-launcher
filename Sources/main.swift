@@ -124,6 +124,57 @@ func environment(_ port: Int) -> [String: String] {
   }
   return e
 }
+enum HTTPMode {
+  static let key = "launcher_http"
+  static let first = "model_provider = \"launcher_http\"\n"
+  static let block =
+    "\n[model_providers.launcher_http]\nname = \"OpenAI\"\nwire_api = \"responses\"\nrequires_openai_auth = true\nsupports_websockets = false\n"
+  static let config = home.appendingPathComponent("config.toml")
+  static func state(_ raw: String) -> Bool? {
+    if raw.hasPrefix(first), raw.contains(block) { return true }
+    if raw.contains(key)
+      || raw.range(
+        of: #"(?m)^\s*["']?(model_provider|profile)["']?\s*="#, options: .regularExpression) != nil
+    {
+      return nil
+    }
+    return false
+  }
+  static func changed(_ raw: String, on: Bool) -> String? {
+    guard state(raw) == !on else { return nil }
+    if on { return first + raw + block }
+    guard let r = raw.range(of: block) else { return nil }
+    var text = raw
+    text.removeSubrange(r)
+    return String(text.dropFirst(first.count))
+  }
+  static func status(_ url: URL = config) -> Bool? {
+    guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+    return state(text)
+  }
+  static func apply(_ on: Bool, to url: URL = config) throws {
+    let fm = FileManager.default
+    let attrs = try fm.attributesOfItem(atPath: url.path)
+    guard attrs[.type] as? FileAttributeType == .typeRegular,
+      let data = try? Data(contentsOf: url), let raw = String(data: data, encoding: .utf8),
+      let result = changed(raw, on: on)
+    else { throw CocoaError(.fileWriteNoPermission) }
+    let dir = url.deletingLastPathComponent()
+    let backup = dir.appendingPathComponent("config.toml.before-launcher-http")
+    let temp = dir.appendingPathComponent(".launcher-\(UUID().uuidString)")
+    defer { try? fm.removeItem(at: temp) }
+    func save(_ bytes: Data, _ target: URL) throws {
+      guard
+        fm.createFile(atPath: target.path, contents: bytes, attributes: [.posixPermissions: 0o600])
+      else { throw CocoaError(.fileWriteUnknown) }
+    }
+    try save(Data(result.utf8), temp)
+    if on && !fm.fileExists(atPath: backup.path) { try save(data, backup) }
+    guard try Data(contentsOf: url) == data else { throw CocoaError(.fileWriteFileExists) }
+    guard rename(temp.path, url.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
+  }
+}
+
 class Model: ObservableObject {
   let reader = Reader()
   @Published var events = [Event]()
@@ -166,6 +217,7 @@ class Model: ObservableObject {
   func refresh() {
     guard !busy else { return }
     busy = true
+    httpMode = HTTPMode.status()
     let n = port
     DispatchQueue.global(qos: .utility).async { [self] in
       let result = try? reader.load()
@@ -186,6 +238,37 @@ class Model: ObservableObject {
         pid = running?.processIdentifier ?? 0
       }
     }
+  }
+  @Published var httpMode: Bool? = HTTPMode.status()
+  func chooseTransport() {
+    httpMode = HTTPMode.status()
+    let a = NSAlert()
+    guard let current = httpMode else {
+      a.messageText = "暂时无法自动切换"
+      a.informativeText = "配置文件缺失、已有自定义服务或配置已被改动。为保护现有设置，启动器不会覆盖它。"
+      a.runModal()
+      return
+    }
+    a.messageText = current ? "恢复 Codex 默认传输？" : "强制使用 HTTP 流式传输？"
+    a.informativeText =
+      (current
+        ? "移除启动器添加的服务配置，恢复由 Codex 自动选择协议。"
+        : "跳过模型请求的 WebSocket 重试，仍使用 OpenAI 登录和 HTTPS。多轮对话可能变慢，部分功能或历史会话的显示可能受影响。首次启用会在配置文件旁备份原文件。")
+      + "\n\n修改 ~/.codex/config.toml，影响使用该配置的桌面端和 CLI，退出启动器后仍生效。请先结束任务并退出 ChatGPT。重新启动后用新会话验证。"
+    if running != nil {
+      a.addButton(withTitle: "知道了")
+      a.informativeText += "\n\nChatGPT 正在运行，请退出后再来切换。"
+      a.runModal()
+      return
+    }
+    a.addButton(withTitle: current ? "恢复自动" : "启用 HTTP")
+    a.addButton(withTitle: "取消")
+    guard a.runModal() == .alertFirstButtonReturn, running == nil else { return }
+    do {
+      try HTTPMode.apply(!current)
+      httpMode = HTTPMode.status()
+      notice = ""
+    } catch { NSAlert(error: error).runModal() }
   }
   func launch() {
     if let a = running {
@@ -296,6 +379,14 @@ struct Dashboard: View {
         }.keyboardShortcut(",", modifiers: .command)
       }
       hero
+      HStack {
+        Label("模型传输", systemImage: "arrow.left.arrow.right").fontWeight(.medium)
+        Text(m.httpMode == true ? "强制 HTTP" : m.httpMode == false ? "自动" : "配置待检查").foregroundStyle(
+          .secondary)
+        Spacer()
+        Text("影响桌面端与 CLI").font(.caption).foregroundStyle(.secondary)
+        Button(m.httpMode == true ? "恢复自动" : "强制 HTTP…") { m.chooseTransport() }
+      }
       HStack {
         if selection != nil {
           Button("‹  返回") {
@@ -509,6 +600,21 @@ if CommandLine.arguments.contains("--check") {
   print(
     a.count, Set(b.map { $0.id }).count == b.count, a.filter { t[$0.thread] != nil }.count,
     a.first?.kind.label ?? "-")
+  exit(0)
+}
+if CommandLine.arguments.contains("--test-transport") {
+  let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+  defer { try? FileManager.default.removeItem(at: dir) }
+  let file = dir.appendingPathComponent("config.toml")
+  let sample = "model = \"test\"\n[features]\n"
+  try sample.write(to: file, atomically: true, encoding: .utf8)
+  try HTTPMode.apply(true, to: file)
+  precondition(HTTPMode.status(file) == true)
+  try HTTPMode.apply(false, to: file)
+  let restored = try String(contentsOf: file, encoding: .utf8)
+  precondition(restored == sample && HTTPMode.state("model_provider = 'other'") == nil)
+  print("HTTP switch and restore OK")
   exit(0)
 }
 let app = NSApplication.shared
