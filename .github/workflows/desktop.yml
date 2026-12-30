@@ -1,0 +1,81 @@
+name: Desktop builds
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Publish self-contained Windows x64
+        run: dotnet publish windows -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -o dist
+      - name: Test packaged application
+        shell: pwsh
+        run: |
+          $exe = "dist/CodexProxyLauncher.exe"
+          $test = Start-Process -FilePath $exe -ArgumentList "--self-test" -Wait -PassThru
+          if ($test.ExitCode -ne 0) {
+            if (Test-Path self-test-error.txt) { Get-Content self-test-error.txt }
+            throw "Windows tests failed: $($test.ExitCode)"
+          }
+          Copy-Item $exe Codex-Proxy-Launcher-4.1-win-x64.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: Codex-Proxy-Launcher-4.1-win-x64.exe
+          if-no-files-found: error
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build, test and verify Apple Silicon DMG
+        run: |
+          set -euo pipefail
+          ./build.sh
+          app="Codex 代理启动器.app"
+          mkdir stage
+          mv "build/$app" stage/
+          "stage/$app/Contents/MacOS/CodexProxyMenu" --test-transport
+          ln -s /Applications stage/Applications
+          cp LICENSE stage/LICENSE.txt
+          dmg=Codex-Proxy-Launcher-4.1-arm64.dmg
+          hdiutil create -fs HFS+ -format UDZO -volname 'Codex Proxy Launcher 4.1' -srcfolder stage "$dmg"
+          hdiutil verify "$dmg"
+          hdiutil attach -readonly -nobrowse -mountpoint "$RUNNER_TEMP/launcher" "$dmg"
+          trap 'hdiutil detach "$RUNNER_TEMP/launcher"' EXIT
+          codesign --verify --deep --strict "$RUNNER_TEMP/launcher/$app"
+          "$RUNNER_TEMP/launcher/$app/Contents/MacOS/CodexProxyMenu" --test-transport
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-arm64
+          path: Codex-Proxy-Launcher-4.1-arm64.dmg
+          if-no-files-found: error
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/tags/v4.1'
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+          merge-multiple: true
+      - name: Publish both tested files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd packages
+          sha256sum *.exe *.dmg > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Codex 代理启动器 4.1 · macOS 与 Windows" --notes-file ../docs/release-4.1.md --latest *.exe *.dmg SHA256SUMS.txt
