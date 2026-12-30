@@ -51,11 +51,11 @@ flowchart LR
 
 | 平台 | 下载 | 运行环境 |
 | --- | --- | --- |
-| Windows x64 · Full | [4.1.1 压缩独立版](https://github.com/st-open/codex-proxy-launcher/releases/download/v4.1.1/Codex-Proxy-Launcher-4.1.1-win-x64-Full.exe) | 内置 .NET 10 桌面运行时，直接运行 |
-| Windows x64 · Lite | [4.1.1 轻量版](https://github.com/st-open/codex-proxy-launcher/releases/download/v4.1.1/Codex-Proxy-Launcher-4.1.1-win-x64-Lite.exe) | 需要安装 [.NET 10 Desktop Runtime x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) |
+| Windows x64 · Full | [4.1.2 压缩独立版](https://github.com/st-open/codex-proxy-launcher/releases/download/v4.1.2/Codex-Proxy-Launcher-4.1.2-win-x64-Full.exe) | 内置 .NET 10 桌面运行时，直接运行 |
+| Windows x64 · Lite | [4.1.2 轻量版](https://github.com/st-open/codex-proxy-launcher/releases/download/v4.1.2/Codex-Proxy-Launcher-4.1.2-win-x64-Lite.exe) | 需要安装 [.NET 10 Desktop Runtime x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) |
 | macOS 14+ · Apple Silicon | [4.1 DMG](https://github.com/st-open/codex-proxy-launcher/releases/download/v4.1/Codex-Proxy-Launcher-4.1-arm64.dmg) | 系统提供 Swift 运行库、SwiftUI 和 SQLite。无需另装 .NET、Swift 或 Xcode。打开 DMG，将应用拖入 Applications。 |
 
-[发行说明与 SHA-256 校验文件](https://github.com/st-open/codex-proxy-launcher/releases/tag/v4.1.1) · [自动构建与测试](https://github.com/st-open/codex-proxy-launcher/actions/workflows/desktop.yml)
+[发行说明与 SHA-256 校验文件](https://github.com/st-open/codex-proxy-launcher/releases/tag/v4.1.2) · [自动构建与测试](https://github.com/st-open/codex-proxy-launcher/actions/workflows/desktop.yml)
 
 **如何判断能否使用 Lite？** 在 Windows PowerShell 中运行：
 
@@ -73,10 +73,23 @@ Windows 程序未使用 Authenticode 签名，macOS 程序使用临时签名且�
 
 1. 先运行一次 Codex 桌面版并登录，产生本机日志。启动器不附带 Codex 客户端或代理服务。
 2. 启动面板，打开「设置」测试本机代理端口。程序会查找常见安装目录和 `OpenAI.Codex` 商店包，也可以指定可信的桌面版 EXE。请勿选择同名命令行工具。
-3. 要注入代理，请先完全退出桌面端，包括托盘里的后台实例，再从面板启动。部分商店版限制直接启动或会复用现有进程，此时可手动打开桌面端并仅使用监控。端口可连接不代表代理已生效。
+3. 要注入代理，请先完全退出桌面端，包括托盘里的后台实例，再从面板启动。普通版使用进程变量，商店版的独立代理设置见下方。端口可连接不代表代理已生效。
 4. 关闭窗口后可从系统托盘恢复，右键托盘图标可退出。悬停查看最近协议状态。
 
 Windows 默认读取 `%USERPROFILE%\.codex`，也支持 `CODEX_HOME`。WSL 内独立安装的 Codex 不会自动与 Windows 配置同步。
+
+### Microsoft Store 版出现「拒绝访问」怎么办？
+
+若提示路径为 `C:\Program Files\WindowsApps\OpenAI.Codex_…\app\Codex.exe`，请勿修改 WindowsApps 权限。4.1.2 使用 Windows 注册的应用入口启动商店版。
+
+1. 先从开始菜单打开一次 Codex，完成登录并完全退出。运行 FlClash 的 HTTP 或混合代理，记下端口。
+2. 在启动器「设置」中清空 EXE 路径，填写并测试端口，保存后点击「启动 Codex」。
+3. 阅读商店代理提示并确认。启动器通过 Windows 激活接口传入 Electron 代理参数，同时在 Codex 用户目录创建 `.env`，供读取它的 Codex 后台使用。不会修改系统代理、全局环境变量、VPN 路由或 WindowsApps 权限。
+4. 新建会话发一条消息，在 FlClash 的连接列表中核对目标与进程。面板里的 WS / HTTP 记录只能说明使用了哪种传输协议。
+
+**作用范围和撤销**：商店代理会持久保留，共用该目录的 Codex CLI 和继承环境变量的子进程也可能使用代理。关闭本地代理前，点击「移除商店代理」，完全退出 Codex，再从开始菜单打开。已运行的进程不会自动更新。要换端口，保存后从面板再次启动并确认。
+
+如已有自定义 `.env`，启动器不会改写它。若商店版激活接口直接报错，会撤销本次写入。客户端可能忽略启动参数或复用已有实例。Windows CI 在临时目录里用真实 Codex CLI 和不转发流量的本地代理验证 CONNECT 请求，并模拟启动失败及回滚。未在登录的商店桌面客户端验证完整链路。
 
 ## 界面预览
 
@@ -135,11 +148,11 @@ open "build/Codex 代理启动器.app"
 1. 启动 FlClash 或其他支持 HTTP 的本机代理。
 2. 点击「修改端口」，填写 HTTP 或混合端口，默认是 `7890`。点击「测试端口」并保存。仅支持 SOCKS 的端口不适用。
 3. 等任务结束后完全退出桌面端。Mac 使用 **⌘Q**，Windows 请检查系统托盘。只关闭窗口可能仍会看到「切换到 Codex」。
-4. 在面板点击「通过代理启动 Codex」，发送一条消息，再查看该会话的新事件。
+4. 在面板点击「启动 Codex」（Mac 为「通过代理启动 Codex」），发送一条消息，再查看该会话的新事件。
 
-启动器将 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY` 设为 `http://127.0.0.1:<端口>`，并用 `NO_PROXY` 跳过本机回环地址。同时传入小写形式。设置作用于新启动的 ChatGPT 进程及继承这些变量的子进程，可能影响 ChatGPT 的其他功能。各组件是否采用这些变量取决于客户端实现。
+普通桌面版启动器将 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY` 设为 `http://127.0.0.1:<端口>`，并用 `NO_PROXY` 跳过本机回环地址。Mac 上同时传入小写形式，Windows 环境变量名不区分大小写。设置作用于新启动的 ChatGPT 进程及继承这些变量的子进程，可能影响 ChatGPT 的其他功能。各组件是否采用这些变量取决于客户端实现。
 
-修改端口后，下次从面板启动时生效。要恢复普通启动，完全退出 ChatGPT，再从原来的应用图标打开即可。
+修改端口后，下次从面板启动时生效。普通版可完全退出再从原来的图标打开。商店版需先点击「移除商店代理」。
 
 ### WebSocket 经常重连，能直接使用 HTTP 吗？
 
@@ -180,6 +193,7 @@ open "build/Codex 代理启动器.app"
 | `~/.codex/session_index.jsonl` | 将会话 ID 映射为标题 |
 | `~/.codex/config.toml` | 读取传输模式，仅在确认切换时写入 |
 | macOS 用户偏好设置 | 保存端口及查看时段 |
+| Windows 商店版 `%USERPROFILE%\.codex\.env` | 确认后保存代理变量。设置了 CODEX_HOME 时使用对应目录。 |
 | Windows `%LOCALAPPDATA%\CodexProxyLauncher\settings.json` | 保存端口、查看时段和自选桌面程序路径 |
 
 面板每 3 秒刷新，内存中最多保留近 72 小时的 12,000 条协议事件。退出后缓存释放，下次启动从仍存在的日志重建。原始日志由 Codex 管理，实际可查时长可能更短。启动器不上传日志，不另存聊天内容。分享截图前请遮挡私人会话标题和 ID。
