@@ -1,0 +1,56 @@
+name: Publish verified 4.2 artifacts
+on: workflow_dispatch
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      VERSION: '4.2'
+      BASE_VERSION: '4.1.2'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: v4.2
+      - name: Verify tagged sources and exact tested artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = d885ff6764c2ff2d39174b9abe478e2c3d6abf94
+          git diff --exit-code a9ae765f9b8472f3db7de02120d71407b14dc391 HEAD -- Sources Resources build.sh
+          mkdir packages
+          fetch_artifact() {
+            curl --retry 3 -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/st-open/codex-proxy-launcher/actions/artifacts/$1/zip" -o "$1.zip"
+            echo "$2  $1.zip" | sha256sum -c -
+            unzip "$1.zip" -d packages
+          }
+          fetch_artifact 18252373714 54e3e26e0a89a89ba94afea6e313e277055bebe95a00618fa8e9e1ba22986370
+          fetch_artifact 18253347621 2a1d90b74149866b3f029319f4a40c2ba66ab7ac63d4fb4a29089db88e400b64
+          fetch_artifact 18252704007 993a7b1043f6e0730fd00f1dd0324e6d41198b112667019c27fb3b14ba8ba86c
+          test -s "packages/Codex-Proxy-Launcher-4.2-arm64.dmg"
+      - name: Assemble release manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          base="Codex-Proxy-Launcher-$BASE_VERSION-win-x64-Full.exe"
+          gh release download "v$BASE_VERSION" -p "$base"
+          python3 tools/release.py packages "$VERSION" "$base"
+      - name: Sign and verify update manifest
+        env:
+          UPDATE_KEY: ${{ secrets.LAUNCHER_UPDATE_SIGNING_KEY }}
+        run: |
+          set -eu
+          openssl dgst -sha256 -sign <(printf '%s\n' "$UPDATE_KEY") -out packages/update.sig packages/update.json
+          openssl dgst -sha256 -verify Resources/update-public.pem -signature packages/update.sig packages/update.json
+      - name: Publish verified assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd packages
+          sha256sum *.exe *.dmg *.zip *.delta.gz update.json update.sig > SHA256SUMS.txt
+          gh release create "v4.2" --verify-tag --title "Codex 代理启动器 $VERSION · macOS + Windows Full / Lite" --notes-file "../docs/release-$VERSION.md" --latest *.exe *.dmg *.zip *.delta.gz update.json update.sig SHA256SUMS.txt
