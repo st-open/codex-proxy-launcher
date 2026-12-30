@@ -74,22 +74,45 @@ public partial class MainWindow : Window
             }
         return null;
     }
+    static readonly string DotEnv=Path.Combine(Home,".env");
+    bool storeStarted;
+    void RemoveStoreProxy(object sender,RoutedEventArgs e)
+    {
+        try {
+            var port=StoreProxy.Read(DotEnv);
+            if(port==null){MessageBox.Show(StoreProxy.Conflict);return;}
+            if(port==0)return;
+            if(MessageBox.Show($"移除启动器创建的 {DotEnv}？已运行进程需重启后生效。","关闭商店版代理",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            StoreProxy.Change(DotEnv,port.Value,0);
+            RemoveStore.Visibility=Visibility.Collapsed;
+            storeStarted=false;
+        } catch(Exception err){MessageBox.Show(err.Message);}
+    }
     static async Task<string?> Detect()
     {
-        foreach(var file in new[]{@"Programs\Codex\Codex.exe",@"Codex\Codex.exe",@"Programs\ChatGPT\ChatGPT.exe"})
+        foreach(var file in new[]{@"Programs\Codex\Codex.exe",@"Codex\Codex.exe"})
             if(File.Exists(Path.Combine(Local,file)))return Path.Combine(Local,file);
-        var psi=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe")){
-            UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,
-            StandardOutputEncoding=System.Text.Encoding.UTF8};
-        psi.ArgumentList.Add("-NoProfile");psi.ArgumentList.Add("-NonInteractive");psi.ArgumentList.Add("-Command");
-        psi.ArgumentList.Add("[Console]::OutputEncoding=[Text.UTF8Encoding]::new(); (Get-AppxPackage -Name OpenAI.Codex | Select-Object -First 1).InstallLocation");
-        using var p=Process.Start(psi)!;
-        var output=p.StandardOutput.ReadToEndAsync();
-        try{await p.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));}
-        catch(TimeoutException){p.Kill();return null;}
-        var folder=(await output).Trim();
-        if(!Path.IsPathFullyQualified(folder))return null;
-        return new[]{Path.Combine(folder,"app","Codex.exe"),Path.Combine(folder,"Codex.exe")}.FirstOrDefault(File.Exists);
+        var id=await StoreLaunch.FindId();
+        if(id!=null)return id;
+        var chat=Path.Combine(Local,@"Programs\ChatGPT\ChatGPT.exe");
+        return File.Exists(chat)?chat:null;
+    }
+    async Task OpenPackage(string? id)
+    {
+        id ??= await StoreLaunch.FindId();
+        if(id==null){MessageBox.Show("无法定位已注册的 Codex 应用。请从开始菜单打开 Codex，面板仍可监控。");return;}
+        var old=StoreProxy.Read(DotEnv);
+        if(old==null){MessageBox.Show(StoreProxy.Conflict);return;}
+        int port=settings.Port;
+        if(!await Settings.Probe(port)){MessageBox.Show("请先打开本机代理并检查端口。");return;}
+        if(!Directory.Exists(Home)){MessageBox.Show("请先从开始菜单运行一次 Codex，完成初始化后退出。");return;}
+        if(old!=port){
+            string warning=$"通过 Windows 注册入口启动 Codex，并为桌面端请求代理 127.0.0.1:{port}。\n\n后台代理变量会持久保存在 {DotEnv}。共用这个目录的 Codex CLI 和继承变量的子进程也会受影响。不会更改系统代理。\n\n关闭本地代理前，请点「移除商店代理」并重启 Codex。是否继续？";
+            if(MessageBox.Show(warning,"启用商店版独立代理",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+        }
+        StoreProxy.Start(DotEnv,old.Value,port,()=>StoreLaunch.Activate(id,port));
+        launched=0;storeStarted=true;
+        Note.Text="已请求系统启动商店版，请在代理客户端确认实际连接。";
     }
     async Task Refresh()
     {
@@ -107,9 +130,12 @@ public partial class MainWindow : Window
             PortStatus.Text=ready?"●  端口可连接":"●  端口未响应";
             PortStatus.Foreground=BrushOf(ready?"#61EFC8":"#FFBE78");
             using var process=Running();
-            Launch.Content=process!=null?"切换到 Codex":"通过代理启动 Codex";
-            Launch.IsEnabled=process!=null||ready;
-            Note.Text=process==null?"启动时将向新进程传入代理设置。":launched==process.Id?$"已传入端口 {used}，实际传输见下方记录。":"桌面端已运行。应用代理前请先完全退出桌面端。";
+            var storePort=StoreProxy.Read(DotEnv);
+            RemoveStore.Visibility=storePort is >0 ? Visibility.Visible:Visibility.Collapsed;
+            RemoveStore.IsEnabled=!starting;
+            Launch.Content=process!=null?"切换到 Codex":"启动 Codex";
+            Launch.IsEnabled=!starting;
+            Note.Text=storePort is >0 ? $"Codex .env 端口 {storePort}。"+(storePort!=settings.Port?"下次启动商店版时确认更换端口。":storeStarted?"已请求启动，请在代理客户端核实流量。":"此设置也影响同目录 CLI。"):process==null?"启动时自动识别商店版和普通版。":launched==process.Id?$"已传入端口 {used}，实际传输见下方记录。":"桌面端已运行。应用代理前请先完全退出桌面端。";
             Clock.Text="每 3 秒更新  ·  "+DateTime.Now.ToString("HH:mm:ss");
             Render();
             var latest=Reader.Filter(rows,settings.Hours,"",false,null).FirstOrDefault();
@@ -170,6 +196,7 @@ public partial class MainWindow : Window
     async void SaveSettings(object s,RoutedEventArgs e){
         if(!Settings.Valid(Port.Text))return;
         string path=Exe.Text.Trim();
+        if(StoreLaunch.IsPackagePath(path))path="";
         if(path!=""&&(!Path.IsPathFullyQualified(path)||!File.Exists(path)||!path.EndsWith(".exe",StringComparison.OrdinalIgnoreCase))){Result.Text="请选择有效的 EXE 文件。";return;}
         settings=new(int.Parse(Port.Text),settings.Hours,path);Save();CancelSettings(s,e);Launch.IsEnabled=false;await Refresh();
     }
@@ -189,14 +216,17 @@ public partial class MainWindow : Window
         if(starting)return;
         using var app=Running();
         if(app!=null){ShowWindowAsync(app.MainWindowHandle,9);SetForegroundWindow(app.MainWindowHandle);return;}
-        starting=true;
+        starting=true;Launch.IsEnabled=false;RemoveStore.IsEnabled=false;
         try{
             var target=settings.Exe!=""?settings.Exe:detected??=await Detect();
             if(target==null){MessageBox.Show("未找到 Codex 桌面端，请在设置中选择程序。");return;}
+            if(StoreLaunch.ValidId(target)){await OpenPackage(target);return;}
+            if(StoreLaunch.IsPackagePath(target)){await OpenPackage(null);return;}
+            if(StoreProxy.Read(DotEnv) is >0){MessageBox.Show("请先移除商店代理，再用普通版启动。");return;}
             if(!await Settings.Probe(settings.Port)){MessageBox.Show("本机代理端口未响应。");return;}
             using var p=Process.Start(settings.StartInfo(target))!;
-            launched=p.Id;used=settings.Port;
-        }catch(Exception ex){detected=null;MessageBox.Show("启动失败。部分 Store 安装限制直接启动。可手动启动并仅监控，或在设置中选择可直接运行的桌面程序。\n"+ex.Message);}
-        finally{starting=false;}
+            storeStarted=false;launched=p.Id;used=settings.Port;
+        }catch(Exception ex){detected=null;MessageBox.Show("启动失败。请从开始菜单打开 Codex 进行监控，或在设置中检查桌面程序路径。\n"+ex.Message);}
+        finally{starting=false;await Refresh();}
     }
 }

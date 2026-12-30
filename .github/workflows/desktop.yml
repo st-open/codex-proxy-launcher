@@ -20,6 +20,15 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Prepare official Codex CLI for isolated loopback test
+        shell: pwsh
+        run: |
+          $tools = Join-Path $env:RUNNER_TEMP "codex-test"
+          npm install --prefix "$tools" --ignore-scripts --no-audit --no-fund "@openai/codex@0.180.0-win32-x64"
+          if ($LASTEXITCODE -ne 0) { throw "Codex test dependency unavailable" }
+          $cli = Get-ChildItem $tools -Recurse -File -Filter codex.exe | Select-Object -First 1
+          if (!$cli) { throw "Missing Codex CLI" }
+          "CODEX_TEST_CLI=$($cli.FullName)" >> $env:GITHUB_ENV
       - name: Build and test packaged ${{ matrix.edition }} EXE
         shell: pwsh
         run: ./windows/publish.ps1 -Edition ${{ matrix.edition }} -Test
@@ -30,7 +39,7 @@ jobs:
           if-no-files-found: error
           compression-level: 0
   macos:
-    if: github.ref != 'refs/tags/v4.1.1'
+    if: github.ref != 'refs/tags/v4.1.2'
     runs-on: macos-latest
     timeout-minutes: 18
     steps:
@@ -58,7 +67,7 @@ jobs:
           path: Codex-Proxy-Launcher-4.1-arm64.dmg
           if-no-files-found: error
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/tags/v4.1.1'
+    if: github.event_name == 'push' && github.ref == 'refs/tags/v4.1.2'
     needs: windows
     runs-on: ubuntu-latest
     permissions:
@@ -80,10 +89,10 @@ jobs:
           git diff --exit-code v4.1 HEAD -- Sources Resources build.sh
           cd packages
           for edition in Full Lite; do
-            test -s "Codex-Proxy-Launcher-4.1.1-win-x64-$edition.exe"
+            test -s "Codex-Proxy-Launcher-4.1.2-win-x64-$edition.exe"
           done
           dmg=Codex-Proxy-Launcher-4.1-arm64.dmg
           gh release download v4.1 --pattern "$dmg"
           echo "33c5309a16a8ceb213c211f0be9d759c720ed904a3537d6de533b6bbc758f025  $dmg" | sha256sum -c -
           sha256sum *.exe *.dmg > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Codex 代理启动器 4.1.1 · Windows Full / Lite + macOS 4.1" --notes-file ../docs/release-4.1.1.md --latest *.exe *.dmg SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Codex 代理启动器 4.1.2 · Windows Full / Lite + macOS 4.1" --notes-file ../docs/release-4.1.2.md --latest *.exe *.dmg SHA256SUMS.txt

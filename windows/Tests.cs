@@ -11,10 +11,72 @@ namespace CodexProxyLauncher;
 static class Tests
 {
     static void Check(bool ok,string name){if(!ok)throw new Exception(name);}
+    static void TestStore(string root)
+    {
+        string path=Path.Combine(root,".env");
+        const int port=17981;
+        var inherited=Environment.GetEnvironmentVariable("HTTPS_PROXY");
+        Check(StoreLaunch.Arguments(port)=="--proxy-server=http://127.0.0.1:17981","Electron arguments");
+        try { StoreProxy.Start(path,0,port,()=>throw new InvalidOperationException("simulated failure")); }
+        catch(InvalidOperationException){}
+        Check(!File.Exists(path),"activation error rolls back new proxy");
+        StoreProxy.Start(path,0,port,()=>Check(StoreProxy.Read(path)==port,"config ready before activation"));
+        try { StoreProxy.Start(path,port,17982,()=>throw new InvalidOperationException()); }
+        catch(InvalidOperationException){}
+        Check(StoreProxy.Read(path)==port,"failed change rolls back");
+        StoreProxy.Change(path,port,0);
+        File.WriteAllText(path,"USER_VALUE=untouched");
+        try{StoreProxy.Change(path,0,port);}catch(IOException){}
+        Check(File.ReadAllText(path)=="USER_VALUE=untouched"&&StoreProxy.Read(path)==null,"protect user dotenv");
+        File.Delete(path);
+        Check(Environment.GetEnvironmentVariable("HTTPS_PROXY")==inherited,"parent environment unchanged");
+        if(Environment.GetEnvironmentVariable("CODEX_TEST_CLI") is string cli)
+            ProbeCli(cli,root,path).GetAwaiter().GetResult();
+    }
+
+    static async System.Threading.Tasks.Task ProbeCli(string cli,string root,string path)
+    {
+        using var proxy=new TcpListener(IPAddress.Loopback,0);
+        proxy.Start();
+        int port=((IPEndPoint)proxy.LocalEndpoint).Port;
+        StoreProxy.Change(path,0,port);
+        var info=new ProcessStartInfo(cli){UseShellExecute=false,WorkingDirectory=root,CreateNoWindow=true,
+            RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true};
+        foreach(var k in info.Environment.Keys.Where(k=>k.Contains("PROXY",StringComparison.OrdinalIgnoreCase)||k.StartsWith("CODEX")||k.StartsWith("OPENAI")).ToList())info.Environment.Remove(k);
+        info.Environment["CODEX_HOME"]=root;
+        info.Environment["CODEX_API_KEY"]="dummy-local-test";
+        info.Environment["OPENAI_API_KEY"]="dummy-local-test";
+        info.Environment["OPENAI_BASE_URL"]="https://codex-probe.invalid/v1";
+        foreach(var arg in new[]{"exec","--ephemeral","--skip-git-repo-check","-c","openai_base_url=\"https://codex-probe.invalid/v1\"","--sandbox","read-only","Reply OK without tools."})info.ArgumentList.Add(arg);
+        using var process=Process.Start(info)!;
+        process.StandardInput.Close();
+        _=process.StandardOutput.ReadToEndAsync();
+        var error=process.StandardError.ReadToEndAsync();
+        try {
+            using var deadline=new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(40));
+            while(true){
+                using var client=await proxy.AcceptTcpClientAsync(deadline.Token);
+                using var input=new StreamReader(client.GetStream());
+                var line=await input.ReadLineAsync(deadline.Token);
+                if(line?.StartsWith("CONNECT codex-probe.invalid:443 ")==true)break;
+            }
+        }catch(OperationCanceledException){
+            throw new Exception("Codex CLI proxy test timed out. "+(process.HasExited?await error:""));
+        }finally{
+            if(!process.HasExited)process.Kill(true);
+            await process.WaitForExitAsync();
+            StoreProxy.Change(path,port,0);
+        }
+    }
+
     public static void Run()
     {
         var root=Directory.CreateTempSubdirectory("launcher-test-").FullName;
         try{
+            TestStore(root);
+            Check(StoreLaunch.IsPackagePath(@"C:\Program Files\WindowsApps\OpenAI.Codex_26.1218.14179.0_x64__2p2nqsd0c76g0\app\Codex.exe"),"Store path");
+            Check(!StoreLaunch.IsPackagePath(@"C:\Programs\Codex\Codex.exe"),"Unpackaged desktop path");
+            Check(StoreLaunch.ValidId("OpenAI.Codex_2p2nqsd0c76g0!App")&&!StoreLaunch.ValidId("Other.App_2p2nqsd0c76g0!App"),"AUMID validation");
             Check(Settings.Valid("7890")&&!Settings.Valid("0")&&!Settings.Valid("65536")&&!Settings.Valid("abcd"),"port validation");
             var settings=new Settings(8888,6);
             var prefs=Path.Combine(root,"settings.json");settings.Save(prefs);

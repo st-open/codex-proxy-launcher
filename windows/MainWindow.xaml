@@ -48,6 +48,7 @@
   </Border>
   <DockPanel Grid.Row="2" Margin="0,14">
    <Button x:Name="Switch" DockPanel.Dock="Right" Click="ToggleMode" Content="强制 HTTP…"/>
+   <Button x:Name="RemoveStore" DockPanel.Dock="Right" Content="移除商店代理" Click="RemoveStoreProxy" Visibility="Collapsed"/>
    <TextBlock Text="影响桌面端与 CLI" DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="#62738A" Margin="0,0,9,0"/>
    <TextBlock x:Name="Mode" FontWeight="SemiBold" VerticalAlignment="Center" Text="模型传输"/>
   </DockPanel>
@@ -97,7 +98,7 @@
     <TextBlock Text="留空自动查找。仅选择可信的桌面版程序，不要选择 CLI。新设置在下次启动时生效。" TextWrapping="Wrap" Foreground="#586B83" Margin="0,9"/>
     <Separator Margin="0,12"/>
     <TextBlock Text="记录如何保留" FontWeight="SemiBold"/>
-    <TextBlock Margin="0,8,0,16" TextWrapping="Wrap" Foreground="#586B83" Text="只读本机日志和会话索引。内存最多缓存近 72 小时的 12,000 条协议事件，退出后释放。只保存端口、查看时段及程序路径。切换模型传输需单独确认，确认后修改 Codex 配置。"/>
+    <TextBlock Margin="0,8,0,16" TextWrapping="Wrap" Foreground="#586B83" Text="只读本机日志和会话索引。内存最多缓存近 72 小时的 12,000 条协议事件，退出后释放。商店代理经确认写入 Codex 的 .env，可从主面板移除。模型传输开关会修改 config.toml。"/>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"><Button Content="取消" Click="CancelSettings"/><Button Content="保存设置" Click="SaveSettings" Background="#2063DB" Foreground="White"/></StackPanel>
    </StackPanel>
   </Border>
