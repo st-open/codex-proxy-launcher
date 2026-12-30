@@ -47,15 +47,15 @@ flowchart LR
 
 ## 下载与安装
 
-**Windows 两版功能相同，任选一个即可。** 不确定电脑有没有运行库时选 Full。Mac 用户继续使用原来的 4.1 DMG。
+**Windows 两版功能相同，任选一个即可。** 不确定电脑有没有运行库时选 Full。首次升级到 4.2 需要手动安装一次。
 
 | 平台 | 下载 | 运行环境 |
 | --- | --- | --- |
-| Windows x64 · Full | [4.1.2 压缩独立版](https://github.com/st-open/codex-proxy-launcher/releases/download/v4.1.2/Codex-Proxy-Launcher-4.1.2-win-x64-Full.exe) | 内置 .NET 10 桌面运行时，直接运行 |
-| Windows x64 · Lite | [4.1.2 轻量版](https://github.com/st-open/codex-proxy-launcher/releases/download/v4.1.2/Codex-Proxy-Launcher-4.1.2-win-x64-Lite.exe) | 需要安装 [.NET 10 Desktop Runtime x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) |
-| macOS 14+ · Apple Silicon | [4.1 DMG](https://github.com/st-open/codex-proxy-launcher/releases/download/v4.1/Codex-Proxy-Launcher-4.1-arm64.dmg) | 系统提供 Swift 运行库、SwiftUI 和 SQLite。无需另装 .NET、Swift 或 Xcode。打开 DMG，将应用拖入 Applications。 |
+| Windows x64 · Full | [4.2 压缩独立版](https://github.com/st-open/codex-proxy-launcher/releases/download/v4.2/Codex-Proxy-Launcher-4.2-win-x64-Full.exe) | 内置 .NET 10 桌面运行时，直接运行 |
+| Windows x64 · Lite | [4.2 轻量版](https://github.com/st-open/codex-proxy-launcher/releases/download/v4.2/Codex-Proxy-Launcher-4.2-win-x64-Lite.exe) | 需要安装 [.NET 10 Desktop Runtime x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) |
+| macOS 14+ · Apple Silicon | [4.2 DMG](https://github.com/st-open/codex-proxy-launcher/releases/download/v4.2/Codex-Proxy-Launcher-4.2-arm64.dmg) | 系统提供 Swift 运行库、SwiftUI 和 SQLite。无需另装 .NET、Swift 或 Xcode。打开 DMG，将应用拖入 Applications。 |
 
-[发行说明与 SHA-256 校验文件](https://github.com/st-open/codex-proxy-launcher/releases/tag/v4.1.2) · [自动构建与测试](https://github.com/st-open/codex-proxy-launcher/actions/workflows/desktop.yml)
+[发行说明与 SHA-256 校验文件](https://github.com/st-open/codex-proxy-launcher/releases/tag/v4.2) · [自动构建与测试](https://github.com/st-open/codex-proxy-launcher/actions/workflows/desktop.yml)
 
 **如何判断能否使用 Lite？** 在 Windows PowerShell 中运行：
 
@@ -65,9 +65,27 @@ flowchart LR
 
 如果能看到 `Microsoft.WindowsDesktop.App 10.0.x`，就可以选 Lite。命令不存在或只显示普通 .NET、ASP.NET Core 运行库时，请选 Full，或安装微软下载页的 **.NET Desktop Runtime 10 · Windows x64**。两版共用同一份设置，切换前请退出托盘中的启动器。
 
-macOS 版需要已安装的 `/Applications/ChatGPT.app`。此次没有修改 Mac 程序或重新打包 DMG。
+macOS 版需要已安装的 `/Applications/ChatGPT.app`。Mac 版移入「应用程序」后再运行，请勿从只读磁盘映像内执行应用更新。
 
 Windows 程序未使用 Authenticode 签名，macOS 程序使用临时签名且未经公证。系统可能提示无法验证开发者。可核对校验文件或从源码自行构建。
+
+### 4.2 起如何更新
+
+首次安装请下载上表中的 DMG 或 EXE。旧版没有内置更新器。Windows 用户请退出系统托盘里的旧启动器，再从固定的可写目录运行新版。无需退出 Codex。
+
+默认在启动时向 GitHub 查询最新稳定版，可在「设置」关闭，也可点面板顶部的「检查更新」。确认「立即更新」后才会下载安装包并重启启动器。本机代理端口可用时优先使用该端口，否则使用默认网络连接。检查请求不包含会话标题、日志或配置文件。
+
+| 当前安装版本 | 更新时下载的内容 |
+|---|---|
+| macOS Apple Silicon | 完整应用 ZIP，由面板自动解包 |
+| Windows Lite | 完整 Lite EXE，继续使用已安装的桌面运行库 |
+| Windows Full | 优先下载匹配当前文件 SHA-256 的增量补丁。不匹配、缺少补丁、下载或还原失败时，自动下载完整 Full EXE |
+
+更新器校验内置公钥对应的签名清单和安装包 SHA-256。增量还原的文件必须与目标完整包一致。校验失败时停止安装；替换前保留旧程序，新版未能正常启动时尝试恢复旧程序。请确保安装目录可写且有足够空间同时存放新旧版本。
+
+更新只替换启动器，保留端口、查看时段、桌面程序路径、更新偏好和 Codex 用户目录。不会修改 `config.toml`、`.env`、会话或网络日志。日志仍由 Codex 自行清理。
+
+Release 中的 `update.json`、`update.sig`、`.delta.gz` 和 Mac ZIP 供更新器使用，无需手动应用补丁。4.2 的 Full 补丁用于验证 4.1.2 到 4.2 的还原过程，4.1.2 用户仍须下载完整 EXE。
 
 ### Windows 首次使用
 
@@ -192,9 +210,9 @@ open "build/Codex 代理启动器.app"
 | `~/.codex/logs_2.sqlite` | 只读查询协议事件、时间和会话 ID |
 | `~/.codex/session_index.jsonl` | 将会话 ID 映射为标题 |
 | `~/.codex/config.toml` | 读取传输模式，仅在确认切换时写入 |
-| macOS 用户偏好设置 | 保存端口及查看时段 |
+| macOS 用户偏好设置 | 保存端口、查看时段及更新偏好 |
 | Windows 商店版 `%USERPROFILE%\.codex\.env` | 确认后保存代理变量。设置了 CODEX_HOME 时使用对应目录。 |
-| Windows `%LOCALAPPDATA%\CodexProxyLauncher\settings.json` | 保存端口、查看时段和自选桌面程序路径 |
+| Windows `%LOCALAPPDATA%\CodexProxyLauncher\settings.json` | 保存端口、查看时段和自选桌面程序路径，同目录的 disable-update-check 记录是否关闭启动检查 |
 
 面板每 3 秒刷新，内存中最多保留近 72 小时的 12,000 条协议事件。退出后缓存释放，下次启动从仍存在的日志重建。原始日志由 Codex 管理，实际可查时长可能更短。启动器不上传日志，不另存聊天内容。分享截图前请遮挡私人会话标题和 ID。
 
