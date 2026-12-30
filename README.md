@@ -47,12 +47,25 @@ flowchart LR
 
 ## 下载与安装
 
-| 平台 | 4.1 下载 | 使用方法 |
-| --- | --- | --- |
-| Windows x64 | [单文件 EXE](https://github.com/st-open/codex-proxy-launcher/releases/download/v4.1/Codex-Proxy-Launcher-4.1-win-x64.exe) | 保存到固定目录，直接运行。已包含 .NET 运行时。 |
-| macOS 14+ · Apple Silicon | [DMG](https://github.com/st-open/codex-proxy-launcher/releases/download/v4.1/Codex-Proxy-Launcher-4.1-arm64.dmg) | 打开磁盘映像，将应用拖入 Applications。需要 `/Applications/ChatGPT.app`。 |
+**Windows 两版功能相同，任选一个即可。** 不确定电脑有没有运行库时选 Full。Mac 用户继续使用原来的 4.1 DMG。
 
-[发行说明与 SHA-256 校验文件](https://github.com/st-open/codex-proxy-launcher/releases/tag/v4.1) · [自动构建与测试](https://github.com/st-open/codex-proxy-launcher/actions/workflows/desktop.yml)
+| 平台 | 下载 | 运行环境 |
+| --- | --- | --- |
+| Windows x64 · Full | [4.1.1 压缩独立版](https://github.com/st-open/codex-proxy-launcher/releases/download/v4.1.1/Codex-Proxy-Launcher-4.1.1-win-x64-Full.exe) | 内置 .NET 10 桌面运行时，直接运行 |
+| Windows x64 · Lite | [4.1.1 轻量版](https://github.com/st-open/codex-proxy-launcher/releases/download/v4.1.1/Codex-Proxy-Launcher-4.1.1-win-x64-Lite.exe) | 需要安装 [.NET 10 Desktop Runtime x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) |
+| macOS 14+ · Apple Silicon | [4.1 DMG](https://github.com/st-open/codex-proxy-launcher/releases/download/v4.1/Codex-Proxy-Launcher-4.1-arm64.dmg) | 系统提供 Swift 运行库、SwiftUI 和 SQLite。无需另装 .NET、Swift 或 Xcode。打开 DMG，将应用拖入 Applications。 |
+
+[发行说明与 SHA-256 校验文件](https://github.com/st-open/codex-proxy-launcher/releases/tag/v4.1.1) · [自动构建与测试](https://github.com/st-open/codex-proxy-launcher/actions/workflows/desktop.yml)
+
+**如何判断能否使用 Lite？** 在 Windows PowerShell 中运行：
+
+```powershell
+& "$env:ProgramFiles\dotnet\dotnet.exe" --list-runtimes
+```
+
+如果能看到 `Microsoft.WindowsDesktop.App 10.0.x`，就可以选 Lite。命令不存在或只显示普通 .NET、ASP.NET Core 运行库时，请选 Full，或安装微软下载页的 **.NET Desktop Runtime 10 · Windows x64**。两版共用同一份设置，切换前请退出托盘中的启动器。
+
+macOS 版需要已安装的 `/Applications/ChatGPT.app`。此次没有修改 Mac 程序或重新打包 DMG。
 
 Windows 程序未使用 Authenticode 签名，macOS 程序使用临时签名且未经公证。系统可能提示无法验证开发者。可核对校验文件或从源码自行构建。
 
@@ -87,12 +100,11 @@ Windows 默认读取 `%USERPROFILE%\.codex`，也支持 `CODEX_HOME`。WSL 内�
 
 ### Windows · .NET 10 / WPF
 
-安装 .NET 10 SDK，在仓库根目录执行。可在 Mac 上交叉编译，运行及界面测试需要 Windows。
+安装 .NET 10 SDK 和 PowerShell 7，在仓库根目录执行。GitHub Actions 使用同一脚本，在独立 Windows 任务中分别打包并测试两个 EXE。Mac 上可省略 `-Test` 交叉编译。
 
 ```powershell
-dotnet publish windows -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -o dist
-$test = Start-Process .\dist\CodexProxyLauncher.exe -ArgumentList "--self-test" -Wait -PassThru
-$test.ExitCode
+./windows/publish.ps1 -Edition Full -Test
+./windows/publish.ps1 -Edition Lite -Test
 ```
 
 退出码 0 表示自检通过。测试使用临时数据库与配置，检查代理环境继承、端口、会话标题、事件顺序、配置切换及窗口控件加载。真实登录、商店版启动和 VPN 网络仍需在目标机器上验证。

@@ -9,6 +9,10 @@ permissions:
   contents: read
 jobs:
   windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [Full, Lite]
     runs-on: windows-latest
     timeout-minutes: 18
     steps:
@@ -16,24 +20,17 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Publish self-contained Windows x64
-        run: dotnet publish windows -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -o dist
-      - name: Test packaged application
+      - name: Build and test packaged ${{ matrix.edition }} EXE
         shell: pwsh
-        run: |
-          $exe = "dist/CodexProxyLauncher.exe"
-          $test = Start-Process -FilePath $exe -ArgumentList "--self-test" -Wait -PassThru
-          if ($test.ExitCode -ne 0) {
-            if (Test-Path self-test-error.txt) { Get-Content self-test-error.txt }
-            throw "Windows tests failed: $($test.ExitCode)"
-          }
-          Copy-Item $exe Codex-Proxy-Launcher-4.1-win-x64.exe
+        run: ./windows/publish.ps1 -Edition ${{ matrix.edition }} -Test
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-x64
-          path: Codex-Proxy-Launcher-4.1-win-x64.exe
+          name: windows-x64-${{ matrix.edition }}
+          path: build/windows/${{ matrix.edition }}/*.exe
           if-no-files-found: error
+          compression-level: 0
   macos:
+    if: github.ref != 'refs/tags/v4.1.1'
     runs-on: macos-latest
     timeout-minutes: 18
     steps:
@@ -61,21 +58,32 @@ jobs:
           path: Codex-Proxy-Launcher-4.1-arm64.dmg
           if-no-files-found: error
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/tags/v4.1'
-    needs: [macos, windows]
+    if: github.event_name == 'push' && github.ref == 'refs/tags/v4.1.1'
+    needs: windows
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
+          pattern: windows-x64-*
           path: packages
           merge-multiple: true
-      - name: Publish both tested files
+      - name: Verify unchanged Mac build and publish both Windows editions
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
+          git diff --exit-code v4.1 HEAD -- Sources Resources build.sh
           cd packages
+          for edition in Full Lite; do
+            test -s "Codex-Proxy-Launcher-4.1.1-win-x64-$edition.exe"
+          done
+          dmg=Codex-Proxy-Launcher-4.1-arm64.dmg
+          gh release download v4.1 --pattern "$dmg"
+          echo "33c5309a16a8ceb213c211f0be9d759c720ed904a3537d6de533b6bbc758f025  $dmg" | sha256sum -c -
           sha256sum *.exe *.dmg > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Codex 代理启动器 4.1 · macOS 与 Windows" --notes-file ../docs/release-4.1.md --latest *.exe *.dmg SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Codex 代理启动器 4.1.1 · Windows Full / Lite + macOS 4.1" --notes-file ../docs/release-4.1.1.md --latest *.exe *.dmg SHA256SUMS.txt
