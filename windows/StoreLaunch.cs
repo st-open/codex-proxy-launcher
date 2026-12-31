@@ -17,6 +17,23 @@ static class StoreLaunch
     internal static bool ValidId(string? id) =>
         id != null && Regex.IsMatch(id, @"\AOpenAI\.Codex_2p2nqsd0c76g0![A-Za-z0-9.\-]+\z", RegexOptions.IgnoreCase);
 
+    // Multiple entries (including Skydive) can share ChatGPT.exe.
+    internal static string? SelectDesktop(string output)
+    {
+        string? legacy = null;
+        foreach (var line in output.Split('\n', StringSplitOptions.TrimEntries)) {
+            var parts = line.Split('|');
+            if (parts.Length != 2 || !ValidId(parts[0])) continue;
+            bool codex = Regex.IsMatch(parts[1], @"^(app[\\/])?Codex\.exe$", RegexOptions.IgnoreCase);
+            if (parts[0].EndsWith("!App", StringComparison.OrdinalIgnoreCase) &&
+                (codex || Regex.IsMatch(parts[1], @"^(app[\\/])?ChatGPT\.exe$", RegexOptions.IgnoreCase)))
+                return parts[0];
+            if (codex && !parts[0].EndsWith("!Skydive", StringComparison.OrdinalIgnoreCase))
+                legacy ??= parts[0];
+        }
+        return legacy;
+    }
+
     internal static async Task<string?> FindId()
     {
         var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe")) {
@@ -31,20 +48,19 @@ static class StoreLaunch
             $pkg = Get-AppxPackage -Name OpenAI.Codex | Select-Object -First 1
             if (!$pkg) { exit }
             $prefix = $pkg.PackageFamilyName + '!'
-            $entry = Get-StartApps | Where-Object { $_.AppID -like ($prefix + '*') -and $_.Name -eq 'Codex' } | Select-Object -First 1
-            if ($entry) { $entry.AppID; exit }
             $apps = (Get-AppxPackageManifest -Package $pkg.PackageFullName).Package.Applications.Application
-            $desktop = $apps | Where-Object { $_.Executable -match '^(app[\\/])?Codex\.exe$' } | Select-Object -First 1
-            if ($desktop) { $prefix + $desktop.Id }
+            foreach ($app in $apps) { $prefix + $app.Id + '|' + $app.Executable }
+            Get-StartApps | Where-Object { $_.AppID -like ($prefix + '*') -and $_.Name -eq 'Codex' } |
+                ForEach-Object { $_.AppID + '|Codex.exe' }
             """);
         using var process = Process.Start(info)!;
         var output = process.StandardOutput.ReadToEndAsync();
         var errors = process.StandardError.ReadToEndAsync();
         try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(12)); }
         catch (TimeoutException) { process.Kill(); return null; }
-        var id = (await output).Trim();
+        var id = SelectDesktop(await output);
         await errors;
-        return ValidId(id) ? id : null;
+        return id;
     }
 
     [ComImport, Guid("2e941141-7f97-4756-ba1d-9decde894a3d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

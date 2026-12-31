@@ -82,6 +82,10 @@ static class Tests
             Check(StoreLaunch.IsPackagePath(@"C:\Program Files\WindowsApps\OpenAI.Codex_26.1218.14179.0_x64__2p2nqsd0c76g0\app\Codex.exe"),"Store path");
             Check(!StoreLaunch.IsPackagePath(@"C:\Programs\Codex\Codex.exe"),"Unpackaged desktop path");
             Check(StoreLaunch.ValidId("OpenAI.Codex_2p2nqsd0c76g0!App")&&!StoreLaunch.ValidId("Other.App_2p2nqsd0c76g0!App"),"AUMID validation");
+            const string family = "OpenAI.Codex_2p2nqsd0c76g0!";
+            Check(StoreLaunch.SelectDesktop(family+"Skydive|app/ChatGPT.exe\r\n"+family+"App|app/ChatGPT.exe")==family+"App","Store ChatGPT entry");
+            Check(StoreLaunch.SelectDesktop(family+"Desktop|app\\Codex.exe")==family+"Desktop","Legacy Store entry");
+            Check(StoreLaunch.SelectDesktop(family+"Skydive|app/ChatGPT.exe\nOther.App!App|ChatGPT.exe")==null,"Reject unrelated entries");
             Check(Settings.Valid("7890")&&!Settings.Valid("0")&&!Settings.Valid("65536")&&!Settings.Valid("abcd"),"port validation");
             var settings=new Settings(8888,6);
             var prefs=Path.Combine(root,"settings.json");settings.Save(prefs);
