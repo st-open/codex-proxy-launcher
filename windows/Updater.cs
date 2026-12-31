@@ -32,7 +32,7 @@ static class Updater
     {
         var http=new HttpClient(new HttpClientHandler{Proxy=proxy,UseProxy=proxy!=null}){
             Timeout=TimeSpan.FromMinutes(5),MaxResponseContentBufferSize=200*1024*1024};
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("CodexProxyLauncher/4.2");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("CodexProxyLauncher/4.2.1");
         return http;
     }
     public static string Digest(byte[] bytes)=>Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();

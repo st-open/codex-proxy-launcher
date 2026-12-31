@@ -116,7 +116,7 @@ enum UpdateFiles {
 final class Updates: ObservableObject {
   @Published var busy=false
   @Published var label="检查更新"
-  static let version=Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "4.2"
+  static let version=Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "4.2.1"
   @MainActor func check(_ port:Int,manual:Bool){
     guard !busy else{return}
     busy=true; label="检查中…"

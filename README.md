@@ -51,11 +51,11 @@ flowchart LR
 
 | 平台 | 下载 | 运行环境 |
 | --- | --- | --- |
-| Windows x64 · Full | [4.2 压缩独立版](https://github.com/st-open/codex-proxy-launcher/releases/download/v4.2/Codex-Proxy-Launcher-4.2-win-x64-Full.exe) | 内置 .NET 10 桌面运行时，直接运行 |
-| Windows x64 · Lite | [4.2 轻量版](https://github.com/st-open/codex-proxy-launcher/releases/download/v4.2/Codex-Proxy-Launcher-4.2-win-x64-Lite.exe) | 需要安装 [.NET 10 Desktop Runtime x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) |
-| macOS 14+ · Apple Silicon | [4.2 DMG](https://github.com/st-open/codex-proxy-launcher/releases/download/v4.2/Codex-Proxy-Launcher-4.2-arm64.dmg) | 系统提供 Swift 运行库、SwiftUI 和 SQLite。无需另装 .NET、Swift 或 Xcode。打开 DMG，将应用拖入 Applications。 |
+| Windows x64 · Full | [4.2.1 压缩独立版](https://github.com/st-open/codex-proxy-launcher/releases/download/v4.2.1/Codex-Proxy-Launcher-4.2.1-win-x64-Full.exe) | 内置 .NET 10 桌面运行时，直接运行 |
+| Windows x64 · Lite | [4.2.1 轻量版](https://github.com/st-open/codex-proxy-launcher/releases/download/v4.2.1/Codex-Proxy-Launcher-4.2.1-win-x64-Lite.exe) | 需要安装 [.NET 10 Desktop Runtime x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) |
+| macOS 14+ · Apple Silicon | [4.2.1 DMG](https://github.com/st-open/codex-proxy-launcher/releases/download/v4.2.1/Codex-Proxy-Launcher-4.2.1-arm64.dmg) | 系统提供 Swift 运行库、SwiftUI 和 SQLite。无需另装 .NET、Swift 或 Xcode。打开 DMG，将应用拖入 Applications。 |
 
-[发行说明与 SHA-256 校验文件](https://github.com/st-open/codex-proxy-launcher/releases/tag/v4.2) · [自动构建与测试](https://github.com/st-open/codex-proxy-launcher/actions/workflows/desktop.yml)
+[发行说明与 SHA-256 校验文件](https://github.com/st-open/codex-proxy-launcher/releases/tag/v4.2.1) · [自动构建与测试](https://github.com/st-open/codex-proxy-launcher/actions/workflows/desktop.yml)
 
 **如何判断能否使用 Lite？** 在 Windows PowerShell 中运行：
 

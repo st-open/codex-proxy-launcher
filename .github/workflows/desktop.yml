@@ -8,8 +8,8 @@ on:
 permissions:
   contents: read
 env:
-  VERSION: '4.2'
-  BASE_VERSION: '4.1.2'
+  VERSION: '4.2.1'
+  BASE_VERSION: '4.2'
 jobs:
   windows:
     strategy:
